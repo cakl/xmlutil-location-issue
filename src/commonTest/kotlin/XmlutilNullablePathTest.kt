@@ -2,6 +2,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import nl.adaptivity.xmlutil.XmlException
 import nl.adaptivity.xmlutil.serialization.XML
+import nl.adaptivity.xmlutil.serialization.XmlParsingException
+import nl.adaptivity.xmlutil.serialization.XmlSerialException
 import nl.adaptivity.xmlutil.serialization.XmlSerialName
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -59,7 +61,7 @@ class XmlutilNullablePathTest {
             </outer_n>
         """.trimIndent()
 
-        val e = assertFailsWith<XmlException> {
+        val e = assertFailsWith<XmlParsingException> {
             XML.v1.decodeFromString<OuterNullable>(xml)
         }
 
