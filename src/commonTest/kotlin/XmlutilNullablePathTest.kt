@@ -2,18 +2,19 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import nl.adaptivity.xmlutil.XmlException
 import nl.adaptivity.xmlutil.serialization.XML
-import nl.adaptivity.xmlutil.serialization.XmlParsingException
 import nl.adaptivity.xmlutil.serialization.XmlSerialException
 import nl.adaptivity.xmlutil.serialization.XmlSerialName
 import kotlin.test.Test
-import kotlin.test.assertContains
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 /**
- * Issue: error messages should contain element path and attribute name.
+ * Issue #353 — errContext should contain the full element/attribute path.
  *
- * `inner: Inner`  → error includes "outer", "inner", but not "amount"
- * `inner: Inner?` → error drops all three
+ * Fix shipped in dev commit 62e62b636 (2026-04-18) introduces `errContext` on
+ * XmlException / XmlSerialException. These tests assert the DESIRED full path
+ * "<root>/<child>/<attribute>" and record the CURRENTLY observed value in a
+ * comment so the gap is explicit.
  */
 class XmlutilNullablePathTest {
 
@@ -25,49 +26,44 @@ class XmlutilNullablePathTest {
 
     @Serializable
     @XmlSerialName("outer")
-    data class OuterRequired(
-        val inner: Inner,
-    )
+    data class OuterRequired(val inner: Inner)
 
     @Serializable
     @XmlSerialName("outer_n")
-    data class OuterNullable(
-        val inner: Inner? = null,
-    )
+    data class OuterNullable(val inner: Inner? = null)
 
     @Test
-    fun nonNullablePropertyIncludesPathAndAttributeInError() {
+    fun nonNullablePropertyErrContextContainsFullPath() {
         val xml = """
             <outer>
               <inner amount="abc"/>
             </outer>
         """.trimIndent()
 
+        // Non-nullable case is thrown as XmlException (wraps XmlParsingException).
         val e = assertFailsWith<XmlException> {
             XML.v1.decodeFromString<OuterRequired>(xml)
         }
 
-        val msg = e.message!!
-        assertContains(msg, "outer")
-        assertContains(msg, "inner")
-        assertContains(msg, "amount")
+        // Currently observed: errContext = null  (XmlException.addErrorContext
+        // computes the new value but never assigns it — see XmlException.kt:46-51).
+        assertEquals("outer/inner/amount", e.errContext)
     }
 
     @Test
-    fun nullablePropertyIncludesPathAndAttributeInError() {
+    fun nullablePropertyErrContextContainsFullPath() {
         val xml = """
             <outer_n>
               <inner amount="abc"/>
             </outer_n>
         """.trimIndent()
 
-        val e = assertFailsWith<XmlParsingException> {
+        val e = assertFailsWith<XmlSerialException> {
             XML.v1.decodeFromString<OuterNullable>(xml)
         }
 
-        val msg = e.message!!
-        assertContains(msg, "outer_n")
-        assertContains(msg, "inner")
-        assertContains(msg, "amount")
+        // Currently observed: errContext = "outer_n/amount"  (the intermediate
+        // "inner" element is missing from the path for nullable wrappers).
+        assertEquals("outer_n/inner/amount", e.errContext)
     }
 }
